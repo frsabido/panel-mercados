@@ -1,0 +1,51 @@
+# Genera el panel de mercados y lo publica en GitHub Pages.
+# Se ejecuta de lunes a viernes dos veces al día (horas en UTC):
+#   06:15 UTC = 7:15 en invierno / 8:15 en verano en Madrid (tras el cierre del Nikkei)
+#   21:45 UTC = 22:45 en invierno / 23:45 en verano (tras el cierre de Wall Street)
+# También se puede lanzar a mano desde la pestaña Actions ("Run workflow").
+name: Panel de mercados
+
+on:
+  schedule:
+    - cron: "15 6 * * 1-5"
+    - cron: "45 21 * * 1-5"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: true
+
+jobs:
+  construir:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: r-lib/actions/setup-r@v2
+        with:
+          use-public-rspm: true
+      - name: Paquetes de R
+        run: Rscript -e 'install.packages(c("httr", "jsonlite"))'
+      - name: Generar el panel
+        env:
+          PANEL_SALIDA: public/index.html
+        run: |
+          mkdir -p public
+          Rscript panel_mercados.R
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: public
+
+  publicar:
+    needs: construir
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.despliegue.outputs.page_url }}
+    steps:
+      - id: despliegue
+        uses: actions/deploy-pages@v4
